@@ -21,10 +21,9 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 import streamlit as st
-from bs4 import BeautifulSoup
 
-DEFAULT_MODEL = "gemini-2.5-flash"
-DEFAULT_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+DEFAULT_MODEL = "gemini-3.5-flash"
+DEFAULT_TTS_MODEL = "gemini-3.5-flash-preview-tts"
 
 MAX_SOURCES = 30
 MAX_FILE_BYTES = 15 * 1024 * 1024
@@ -110,6 +109,13 @@ def _check_public_host(host: str) -> None:
 
 
 def html_to_text(html: str):
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError as exc:
+        raise ValueError(
+            "The 'beautifulsoup4' package is not installed, so web links can't be read. "
+            "Add 'beautifulsoup4' to requirements.txt and reboot the app."
+        ) from exc
     soup = BeautifulSoup(html, "html.parser")
     title = soup.title.get_text(strip=True) if soup.title else ""
     for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "aside", "form", "svg", "iframe"]):
@@ -579,6 +585,24 @@ def synthesize_audio(script: str) -> bytes:
     return make_wav(pcm)
 
 
+REQUIRED_PACKAGES = {"pypdf": "pypdf", "docx": "python-docx", "bs4": "beautifulsoup4", "google.genai": "google-genai"}
+
+
+def missing_packages():
+    """Return the pip names of required packages that are not installed."""
+    import importlib.util
+
+    missing = []
+    for module, pip_name in REQUIRED_PACKAGES.items():
+        try:
+            found = importlib.util.find_spec(module) is not None
+        except (ImportError, ValueError):
+            found = False
+        if not found:
+            missing.append(pip_name)
+    return missing
+
+
 # ===== UI =====
 st.set_page_config(page_title="Notebook AI", page_icon="📓", layout="wide")
 init_state()
@@ -638,6 +662,13 @@ with st.sidebar:
 # Layout
 # ---------------------------------------------------------------------------
 st.title("📓 Notebook AI")
+_missing = missing_packages()
+if _missing:
+    st.error(
+        "Some required packages are not installed: **" + ", ".join(_missing) + "**. "
+        "Make sure your repository has a file named exactly `requirements.txt` in the main folder that lists them, "
+        "then reboot the app (Manage app → Reboot)."
+    )
 left, right = st.columns([1, 2], gap="large")
 
 # ------------------------------ Sources panel -------------------------------
